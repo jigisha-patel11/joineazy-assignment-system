@@ -1,0 +1,48 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+import { Button, ErrorNote, Field, cx } from '../components/ui';
+import { AuthShell } from './Login';
+
+export default function Register() {
+  const { register } = useAuth();
+  const nav = useNavigate();
+  const [role, setRole] = useState('student');
+  const [form, setForm] = useState({ name: '', email: '', password: '', studentId: '', adminCode: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      const body = { name: form.name, email: form.email, password: form.password, role };
+      if (role === 'student') body.studentId = form.studentId; else body.adminCode = form.adminCode;
+      const u = await register(body);
+      nav(u.role === 'admin' ? '/admin' : '/app', { replace: true });
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <AuthShell title="Create your account" subtitle="Pick your role, then fill in your details.">
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-md bg-line/60 p-1" role="radiogroup" aria-label="Role">
+        {[['student', 'Student'], ['admin', 'Professor']].map(([v, l]) => (
+          <button key={v} type="button" role="radio" aria-checked={role === v} onClick={() => setRole(v)}
+            className={cx('rounded py-2 text-sm font-semibold', role === v ? 'bg-white shadow-sm' : 'text-ink-soft')}>{l}</button>
+        ))}
+      </div>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Full name"><input className="input" required value={form.name} onChange={set('name')} autoComplete="name" /></Field>
+        <Field label="Email"><input className="input" type="email" required value={form.email} onChange={set('email')} autoComplete="email" /></Field>
+        {role === 'student'
+          ? <Field label="Student ID" hint="Teammates use this or your email to add you to a group."><input className="input" required value={form.studentId} onChange={set('studentId')} /></Field>
+          : <Field label="Professor access code" hint="Ask your institution admin. Demo code: JOINEAZY-PROF-2026"><input className="input" required value={form.adminCode} onChange={set('adminCode')} /></Field>}
+        <Field label="Password" hint="At least 8 characters."><input className="input" type="password" required minLength={8} value={form.password} onChange={set('password')} autoComplete="new-password" /></Field>
+        <ErrorNote>{error}</ErrorNote>
+        <Button type="submit" loading={busy} className="w-full">Create account</Button>
+      </form>
+      <p className="mt-5 text-sm text-ink-soft">Already registered? <Link to="/login" className="font-semibold text-signal hover:underline">Sign in</Link></p>
+    </AuthShell>
+  );
+}
