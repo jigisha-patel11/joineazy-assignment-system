@@ -3,18 +3,16 @@ import { useAuth } from '../lib/auth';
 import { cx } from './ui';
 
 const studentNav = [
-  { to: '/app', label: 'Assignments', end: true },
+  { to: '/app', label: 'Courses' },
   { to: '/app/group', label: 'My group' },
 ];
-const adminNav = [
-  { to: '/admin', label: 'Overview', end: true },
-  { to: '/admin/assignments', label: 'Assignments' },
-  { to: '/admin/groups', label: 'Groups' },
+const professorNav = [
+  { to: '/professor', label: 'Courses' },
 ];
 
 export default function Layout() {
   const { user, logout } = useAuth();
-  const nav = user.role === 'admin' ? adminNav : studentNav;
+  const nav = user.role === 'professor' ? professorNav : studentNav;
   return (
     <div className="min-h-screen lg:flex">
       <aside className="border-b border-line bg-white lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r">
@@ -31,7 +29,7 @@ export default function Layout() {
           <div className="flex items-center gap-3 lg:flex-col lg:items-stretch lg:gap-2 lg:border-t lg:border-line lg:pt-4">
             <div className="text-right lg:text-left">
               <p className="max-w-[10rem] truncate text-sm font-semibold">{user.name}</p>
-              <p className="text-xs text-ink-soft">{user.role === 'admin' ? 'Professor' : `Student · ${user.studentId}`}</p>
+              <p className="text-xs text-ink-soft">{user.role === 'professor' ? 'Professor' : `Student · ${user.studentId}`}</p>
             </div>
             <button onClick={logout} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">Sign out</button>
           </div>

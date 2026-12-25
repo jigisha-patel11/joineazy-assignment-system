@@ -99,8 +99,8 @@ export function PageHeader({ title, subtitle, action }) {
 
 /* ---------- Status ---------- */
 const badge = {
-  confirmed: ['Submitted', 'bg-ok-tint text-ok'],
-  pending: ['Awaiting confirmation', 'bg-warn-tint text-warn'],
+  confirmed: ['Acknowledged', 'bg-ok-tint text-ok'],
+  pending: ['Awaiting acknowledgment', 'bg-warn-tint text-warn'],
   none: ['Not submitted', 'bg-paper text-ink-soft'],
   overdue: ['Overdue', 'bg-bad-tint text-bad'],
 };
@@ -108,6 +108,19 @@ export function StatusBadge({ status, overdue }) {
   const key = status === 'none' && overdue ? 'overdue' : status;
   const [label, tone] = badge[key] || badge.none;
   return <span className={cx('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold', tone)}>{label}</span>;
+}
+
+export function TypeBadge({ type }) {
+  return <span className="inline-block rounded-full bg-signal-tint px-2.5 py-1 align-middle text-xs font-semibold text-signal">{type === 'group' ? 'Group' : 'Individual'}</span>;
+}
+
+export function Checkmark() {
+  return (
+    <svg className="check-pop h-6 w-6 shrink-0 text-ok" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" />
+      <path className="check-draw" pathLength="1" d="M7 12.5l3.5 3.5L17 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 /* Plain progress bar with percentage */

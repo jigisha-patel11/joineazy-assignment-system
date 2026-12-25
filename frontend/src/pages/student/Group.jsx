@@ -30,16 +30,16 @@ export default function StudentGroup() {
 
   return (
     <>
-      <PageHeader title={group.name} subtitle={`${group.members.length} member${group.members.length === 1 ? '' : 's'}${isOwner ? ' · You created this group' : ''}`}
+      <PageHeader title={group.name} subtitle={`${group.members.length} member${group.members.length === 1 ? '' : 's'}${isOwner ? ' · You are the group leader' : ''}`}
         action={<Button variant="secondary" onClick={() => setConfirmLeave(true)}>Leave group</Button>} />
 
       <section className="card mb-6 p-5">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Submission progress</h2>
-          <p className="text-sm text-ink-soft"><b className="text-ink">{group.progress.confirmed}</b> of {group.progress.total} assignments</p>
+          <p className="text-sm text-ink-soft"><b className="text-ink">{group.progress.confirmed}</b> of {group.progress.total} group assignments</p>
         </div>
         <ProgressBar value={group.progress.confirmed} total={group.progress.total} />
-        {group.progress.pending > 0 && <p className="mt-2 text-xs text-warn">{group.progress.pending} awaiting final confirmation</p>}
+        {group.progress.pending > 0 && <p className="mt-2 text-xs text-warn">{group.progress.pending} awaiting the leader's acknowledgment</p>}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -49,7 +49,7 @@ export default function StudentGroup() {
             {group.members.map((m) => (
               <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{m.name}{m.id === user.id && <span className="ml-2 text-xs text-ink-faint">You</span>}{m.id === group.ownerId && <span className="ml-2 rounded-full bg-signal-tint px-2 py-0.5 text-xs font-semibold text-signal">Owner</span>}</p>
+                  <p className="truncate font-medium">{m.name}{m.id === user.id && <span className="ml-2 text-xs text-ink-faint">You</span>}{m.id === group.ownerId && <span className="ml-2 rounded-full bg-signal-tint px-2 py-0.5 text-xs font-semibold text-signal">Leader</span>}</p>
                   <p className="truncate text-sm text-ink-soft">{m.studentId} · {m.email}</p>
                 </div>
                 {isOwner && m.id !== user.id && (
@@ -63,13 +63,13 @@ export default function StudentGroup() {
         {isOwner ? (
           <AddMember groupId={group.id} onAdded={(g) => { setGroup(g); toast('Member added'); }} />
         ) : (
-          <Empty title="Only the owner adds members">Ask the group owner to add new teammates.</Empty>
+          <Empty title="Only the leader adds members">Ask your group leader to add new teammates.</Empty>
         )}
       </div>
 
       <Modal open={confirmLeave} onClose={() => setConfirmLeave(false)} title="Leave group">
         <h2 className="text-xl font-bold">Leave {group.name}?</h2>
-        <p className="mt-2 text-sm text-ink-soft">{group.members.length === 1 ? 'You are the only member, so the group will be deleted.' : isOwner ? 'Ownership passes to the member who joined next.' : 'You can be added back by the group owner.'}</p>
+        <p className="mt-2 text-sm text-ink-soft">{group.members.length === 1 ? 'You are the only member, so the group will be deleted.' : isOwner ? 'Leadership passes to the member who joined next.' : 'You can be added back by the group leader.'}</p>
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmLeave(false)}>Stay</Button>
           <Button variant="danger" onClick={async () => { setConfirmLeave(false); await remove({ id: user.id, name: user.name }); setGroup(null); }}>Leave group</Button>

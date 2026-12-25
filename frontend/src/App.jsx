@@ -4,15 +4,15 @@ import Layout from './components/Layout';
 import { PageLoader } from './components/ui';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import StudentAssignments from './pages/student/Assignments';
+import StudentDashboard from './pages/student/Dashboard';
+import StudentCourse from './pages/student/Course';
 import StudentGroup from './pages/student/Group';
-import AdminOverview from './pages/admin/Overview';
-import AdminAssignments from './pages/admin/Assignments';
-import AssignmentForm from './pages/admin/AssignmentForm';
-import Tracking from './pages/admin/Tracking';
-import AdminGroups from './pages/admin/Groups';
+import ProfessorDashboard from './pages/professor/Dashboard';
+import ProfessorCourse from './pages/professor/Course';
+import AssignmentForm from './pages/professor/AssignmentForm';
+import Tracking from './pages/professor/Tracking';
 
-const home = (u) => (u.role === 'admin' ? '/admin' : '/app');
+const home = (u) => (u.role === 'professor' ? '/professor' : '/app');
 
 function Guard({ role, children }) {
   const { user, loading } = useAuth();
@@ -35,17 +35,17 @@ export default function App() {
       <Route path="/register" element={<Public><Register /></Public>} />
 
       <Route path="/app" element={<Guard role="student"><Layout /></Guard>}>
-        <Route index element={<StudentAssignments />} />
+        <Route index element={<StudentDashboard />} />
+        <Route path="courses/:id" element={<StudentCourse />} />
         <Route path="group" element={<StudentGroup />} />
       </Route>
 
-      <Route path="/admin" element={<Guard role="admin"><Layout /></Guard>}>
-        <Route index element={<AdminOverview />} />
-        <Route path="assignments" element={<AdminAssignments />} />
+      <Route path="/professor" element={<Guard role="professor"><Layout /></Guard>}>
+        <Route index element={<ProfessorDashboard />} />
+        <Route path="courses/:id" element={<ProfessorCourse />} />
         <Route path="assignments/new" element={<AssignmentForm />} />
         <Route path="assignments/:id/edit" element={<AssignmentForm />} />
         <Route path="assignments/:id" element={<Tracking />} />
-        <Route path="groups" element={<AdminGroups />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />

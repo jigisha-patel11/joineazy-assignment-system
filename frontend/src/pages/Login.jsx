@@ -14,7 +14,7 @@ export function AuthShell({ title, subtitle, children }) {
           <span className="font-display text-xl font-bold">Joineazy</span>
         </div>
         <div>
-          <h2 className="max-w-md text-4xl font-bold leading-tight">Every group, every assignment, one clear picture.</h2>
+          <h2 className="max-w-md text-4xl font-bold leading-tight">Every course, every assignment, one clear picture.</h2>
           <p className="mt-4 max-w-sm text-white/70">Students confirm what they have handed in. Professors see who is done and who is still working.</p>
           <div className="mt-10 flex max-w-sm gap-1" aria-hidden="true">
             {['ok', 'ok', 'ok', 'pending', 'pending', 'open', 'open'].map((s, i) => (
@@ -22,7 +22,7 @@ export function AuthShell({ title, subtitle, children }) {
             ))}
           </div>
         </div>
-        <p className="text-sm text-white/50">Student, group and assignment management</p>
+        <p className="text-sm text-white/50">Course, group and assignment management</p>
       </section>
       <section className="flex items-center justify-center px-5 py-10">
         <div className="w-full max-w-sm">
@@ -41,22 +41,28 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState({});
 
   const submit = async (e) => {
     e.preventDefault();
+    const found = {};
+    if (!/^\S+@\S+\.\S+$/.test(form.email)) found.email = 'Enter a valid email address';
+    if (!form.password) found.password = 'Enter your password';
+    setErrors(found);
+    if (Object.keys(found).length) return;
     setBusy(true); setError('');
     try {
       const u = await login(form);
-      nav(u.role === 'admin' ? '/admin' : '/app', { replace: true });
+      nav(u.role === 'professor' ? '/professor' : '/app', { replace: true });
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   const fill = (email) => setForm({ email, password: 'Password@123' });
 
   return (
     <AuthShell title="Sign in" subtitle="Use your Joineazy account to continue.">
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Email"><input className="input" type="email" required autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-        <Field label="Password"><input className="input" type="password" required autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <Field label="Email" error={errors.email}><input className="input" type="email" required autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+        <Field label="Password" error={errors.password}><input className="input" type="password" required autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
         <ErrorNote>{error}</ErrorNote>
         <Button type="submit" loading={busy} className="w-full">Sign in</Button>
       </form>
