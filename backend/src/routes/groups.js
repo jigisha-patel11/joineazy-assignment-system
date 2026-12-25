@@ -15,15 +15,13 @@ async function loadGroup(groupId) {
     `SELECT u.id, u.name, u.email, u.student_id
        FROM group_members gm JOIN users u ON u.id = gm.user_id
       WHERE gm.group_id = $1 ORDER BY gm.joined_at`, [groupId]);
+  // Group assignments from any course the members are enrolled in
   const p = await db.query(
-    `SELECT
-       count(*)::int AS total,
-       count(s.id) FILTER (WHERE s.status = 'confirmed')::int AS confirmed,
-       count(s.id) FILTER (WHERE s.status = 'pending')::int AS pending
-     FROM assignments a
-     LEFT JOIN submissions s ON s.assignment_id = a.id AND s.group_id = $1
-     WHERE a.assign_to_all OR EXISTS (
-       SELECT 1 FROM assignment_groups ag WHERE ag.assignment_id = a.id AND ag.group_id = $1)`, [groupId]);
+    `SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
+            count(*) FILTER (WHERE status = 'pending')::int AS pending
+       FROM (SELECT DISTINCT assignment_id, status FROM student_status
+              WHERE group_id = $1 AND submission_type = 'group') x`, [groupId]);
   const { total, confirmed, pending } = p.rows[0];
   return {
     id: g.rows[0].id,

@@ -15,7 +15,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/groups', require('./routes/groups'));
 app.use('/api/assignments', require('./routes/assignments'));
-app.use('/api/admin', require('./routes/admin'));
+app.use('/api/courses', require('./routes/courses'));
 
 app.use((_req, res) => res.status(404).json({ error: 'Route not found.' }));
 app.use(errorHandler);

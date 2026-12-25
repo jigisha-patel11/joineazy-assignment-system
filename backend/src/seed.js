@@ -8,14 +8,14 @@ const PASSWORD = 'Password@123';
 
 async function seed() {
   await migrate();
-  await db.query('TRUNCATE submissions, assignment_groups, assignments, group_members, groups, users RESTART IDENTITY CASCADE');
+  await db.query('TRUNCATE submissions, assignments, enrollments, courses, group_members, groups, users RESTART IDENTITY CASCADE');
   const hash = await bcrypt.hash(PASSWORD, 10);
 
   const add = async (name, email, sid, role) =>
     (await db.query('INSERT INTO users (name,email,student_id,password_hash,role) VALUES ($1,$2,$3,$4,$5) RETURNING id',
       [name, email, sid, hash, role])).rows[0].id;
 
-  const prof = await add('Prof. Meera Iyer', 'professor@joineazy.com', null, 'admin');
+  const prof = await add('Prof. Meera Iyer', 'professor@joineazy.com', null, 'professor');
   const names = ['Aarav Shah', 'Diya Menon', 'Kabir Singh', 'Ishita Rao', 'Rohan Das', 'Sneha Patil', 'Vikram Nair', 'Ananya Gupta', 'Neel Joshi', 'Tara Kapoor'];
   const s = [];
   for (let i = 0; i < names.length; i++) {
@@ -32,27 +32,33 @@ async function seed() {
   const g3 = await mkGroup('Stack Overflowers', s[6], [s[7]]);
   // s[8], s[9] are left ungrouped so you can try creating a group / adding members
 
-  const mkAssign = async (title, desc, offsetDays, all, groups = []) => {
-    const a = (await db.query(
-      `INSERT INTO assignments (title, description, due_date, onedrive_link, assign_to_all, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [title, desc, new Date(Date.now() + offsetDays * day), 'https://onedrive.live.com/?id=demo-' + title.toLowerCase().replace(/\W+/g, '-'), all, prof])).rows[0].id;
-    for (const g of groups) await db.query('INSERT INTO assignment_groups VALUES ($1,$2)', [a, g]);
-    return a;
+  const mkCourse = async (code, name, students) => {
+    const c = (await db.query('INSERT INTO courses (code,name,professor_id) VALUES ($1,$2,$3) RETURNING id', [code, name, prof])).rows[0].id;
+    for (const u of students) await db.query('INSERT INTO enrollments VALUES ($1,$2)', [c, u]);
+    return c;
   };
-  const a1 = await mkAssign('Database Design Report', 'Submit an ER diagram and normalised schema for the library system.', -5, true);
-  const a2 = await mkAssign('REST API Prototype', 'Build a small REST API with auth and document every endpoint.', 4, true);
-  const a3 = await mkAssign('UI Wireframes', 'Low-fidelity wireframes for the student dashboard (PDF).', 9, false, [g1, g2]);
-  await mkAssign('Capstone Proposal', 'One-page proposal with problem, stack and timeline.', 16, true);
+  const dbms = await mkCourse('CS301', 'Database Systems', s);
+  const web = await mkCourse('CS302', 'Web Engineering', s);
+  await mkCourse('CS303', 'Software Design', s.slice(0, 5));
 
-  const sub = (a, g, by, status) => db.query(
-    `INSERT INTO submissions (assignment_id, group_id, status, initiated_by, confirmed_by, confirmed_at)
-     VALUES ($1,$2,$3,$4,$5,$6)`, [a, g, status, by, status === 'confirmed' ? by : null, status === 'confirmed' ? new Date() : null]);
-  await sub(a1, g1, s[0], 'confirmed');
-  await sub(a1, g2, s[3], 'confirmed');
-  await sub(a2, g1, s[1], 'confirmed');
-  await sub(a2, g3, s[6], 'pending');
-  await sub(a3, g2, s[4], 'confirmed');
+  const mkAssign = async (course, type, title, desc, offsetDays) =>
+    (await db.query(
+      `INSERT INTO assignments (course_id, title, description, due_date, onedrive_link, submission_type)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [course, title, desc, new Date(Date.now() + offsetDays * day), 'https://onedrive.live.com/?id=demo-' + title.toLowerCase().replace(/\W+/g, '-'), type])).rows[0].id;
+  const a1 = await mkAssign(dbms, 'group', 'Database Design Report', 'Submit an ER diagram and normalised schema for the library system.', -5);
+  const a2 = await mkAssign(dbms, 'individual', 'SQL Query Practice', 'Solve the ten queries in the worksheet.', 4);
+  const a3 = await mkAssign(web, 'group', 'REST API Prototype', 'Build a small REST API with auth and document every endpoint.', 9);
+  await mkAssign(web, 'individual', 'UI Wireframes', 'Wireframes for the student dashboard (PDF).', 16);
+
+  const sub = (a, column, owner, by, status) => db.query(
+    `INSERT INTO submissions (assignment_id, ${column}, status, initiated_by, confirmed_by, confirmed_at)
+     VALUES ($1,$2,$3,$4,$5,$6)`, [a, owner, status, by, status === 'confirmed' ? by : null, status === 'confirmed' ? new Date() : null]);
+  await sub(a1, 'group_id', g1, s[0], 'confirmed');
+  await sub(a1, 'group_id', g2, s[3], 'confirmed');
+  await sub(a2, 'student_id', s[0], s[0], 'confirmed');
+  await sub(a2, 'student_id', s[1], s[1], 'pending');
+  await sub(a3, 'group_id', g1, s[1], 'pending');
 
   console.log('Seeded. Professor: professor@joineazy.com | Students: student1..student10@joineazy.com | Password: ' + PASSWORD);
 }

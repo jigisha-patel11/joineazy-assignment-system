@@ -9,7 +9,7 @@ const registerSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name').max(120),
   email: z.string().trim().toLowerCase().email('Enter a valid email address'),
   password: z.string().min(8, 'Use at least 8 characters').max(100),
-  role: z.enum(['student', 'admin']).default('student'),
+  role: z.enum(['student', 'professor']).default('student'),
   studentId: z.string().trim().max(40).optional(),
   adminCode: z.string().optional(),
 });
@@ -18,7 +18,7 @@ const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, studentId: 
 
 router.post('/register', wrap(async (req, res) => {
   const data = registerSchema.parse(req.body);
-  if (data.role === 'admin') {
+  if (data.role === 'professor') {
     if (!process.env.ADMIN_SIGNUP_CODE || data.adminCode !== process.env.ADMIN_SIGNUP_CODE) {
       throw new HttpError(403, 'That professor access code is not valid.');
     }

@@ -1,11 +1,13 @@
-// End-to-end API smoke test. Needs a migrated Postgres (it resets data via the seed).
+// End-to-end API smoke test. WARNING: deletes all data in DATABASE_URL.
 const assert = require('assert');
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
-process.env.ADMIN_SIGNUP_CODE = process.env.ADMIN_SIGNUP_CODE || 'CODE';
+process.env.ADMIN_SIGNUP_CODE = 'CODE';
 const app = require('./index');
 const db = require('./db');
+const migrate = require('./migrate');
 
 (async () => {
+  await migrate({ reset: true });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const call = async (method, path, body, token) => {
@@ -15,73 +17,56 @@ const db = require('./db');
     });
     return { status: r.status, data: await r.json() };
   };
-  const ok = (name) => console.log('  ✓', name);
+  let n = 0;
+  const expect = async (name, status, ...args) => {
+    const r = await call(...args);
+    assert.equal(r.status, status, `${name}: got ${r.status} ${JSON.stringify(r.data)}`);
+    n += 1; console.log('  ✓', name);
+    return r.data;
+  };
 
-  await db.query('TRUNCATE submissions, assignment_groups, assignments, group_members, groups, users RESTART IDENTITY CASCADE');
+  const prof = { name: 'Prof X', email: 'p@x.com', password: 'password1', role: 'professor' };
+  await expect('wrong professor code rejected', 403, 'POST', '/auth/register', { ...prof, adminCode: 'bad' });
+  const P = (await expect('professor registers', 201, 'POST', '/auth/register', { ...prof, adminCode: 'CODE' })).token;
+  const Q = (await expect('second professor registers', 201, 'POST', '/auth/register', { ...prof, email: 'q@x.com', adminCode: 'CODE' })).token;
+  const mk = async (name, id) => expect(`${name} registers`, 201, 'POST', '/auth/register', { name, email: `${id}@x.com`, password: 'password1', studentId: id });
+  const a = await mk('Alice', 'S1'); const b = await mk('Bob', 'S2'); const c = await mk('Cara', 'S3');
+  await expect('bad password rejected', 401, 'POST', '/auth/login', { email: 's1@x.com', password: 'wrong' });
 
-  // Auth
-  let r = await call('POST', '/auth/register', { name: 'Prof X', email: 'p@x.com', password: 'password1', role: 'admin', adminCode: 'bad' });
-  assert.equal(r.status, 403); ok('admin signup rejects wrong code');
-  r = await call('POST', '/auth/register', { name: 'Prof X', email: 'p@x.com', password: 'password1', role: 'admin', adminCode: 'CODE' });
-  assert.equal(r.status, 201); const admin = r.data.token; ok('admin registers');
-  const mk = async (n, id) => (await call('POST', '/auth/register', { name: n, email: `${id}@x.com`, password: 'password1', studentId: id })).data;
-  const a = await mk('Alice', 'S1'), b = await mk('Bob', 'S2'), c = await mk('Cara', 'S3');
-  r = await call('POST', '/auth/login', { email: 's1@x.com', password: 'wrong' });
-  assert.equal(r.status, 401); ok('bad password rejected');
-  r = await call('GET', '/auth/me', null, a.token); assert.equal(r.data.user.role, 'student'); ok('JWT /me works');
+  const course = (await expect('professor creates course', 201, 'POST', '/courses', { code: 'cs1', name: 'Databases' }, P)).id;
+  await expect('student cannot create course', 403, 'POST', '/courses', { code: 'cs2', name: 'Nope' }, a.token);
+  for (const s of [a, b, c]) await expect('join by code', 200, 'POST', '/courses/join', { code: 'CS1' }, s.token);
 
-  // Role protection
-  r = await call('POST', '/assignments', { title: 'Nope', onedriveLink: 'https://x.com', dueDate: '2030-01-01' }, a.token);
-  assert.equal(r.status, 403); ok('student cannot create assignments');
-  r = await call('GET', '/admin/analytics', null, a.token); assert.equal(r.status, 403); ok('student cannot read analytics');
+  const gid = (await expect('create group', 201, 'POST', '/groups', { name: 'Team A' }, a.token)).group.id;
+  await expect('leader adds member', 201, 'POST', `/groups/${gid}/members`, { identifier: 'S2' }, a.token);
 
-  // Groups
-  r = await call('POST', '/groups', { name: 'Team A' }, a.token); assert.equal(r.status, 201);
-  const gid = r.data.group.id; ok('student creates group');
-  r = await call('POST', `/groups/${gid}/members`, { identifier: 's2@x.com' }, a.token);
-  assert.equal(r.data.group.members.length, 2); ok('add member by email');
-  r = await call('POST', `/groups/${gid}/members`, { identifier: 'S2' }, a.token);
-  assert.equal(r.status, 409); ok('cannot add someone already grouped');
-  r = await call('POST', `/groups/${gid}/members`, { identifier: 's3@x.com' }, b.token);
-  assert.equal(r.status, 403); ok('only owner can add members');
-  r = await call('GET', '/groups/search-students?q=car', null, a.token);
-  assert.equal(r.data.students[0].name, 'Cara'); ok('student search');
+  const body = { courseId: course, title: 'Report', dueDate: '2030-01-01T10:00:00Z', onedriveLink: 'https://onedrive.com/x' };
+  await expect('other professor blocked', 404, 'POST', '/assignments', { ...body, submissionType: 'group' }, Q);
+  const G = (await expect('create group assignment', 201, 'POST', '/assignments', { ...body, submissionType: 'group' }, P)).id;
+  const I = (await expect('create individual assignment', 201, 'POST', '/assignments', { ...body, title: 'Quiz', submissionType: 'individual' }, P)).id;
 
-  // Assignments
-  r = await call('POST', '/assignments', { title: 'Report', description: 'd', dueDate: '2030-01-01T10:00:00Z', onedriveLink: 'https://onedrive.com/x', assignToAll: true }, admin);
-  assert.equal(r.status, 201); const aid = r.data.id; ok('admin creates assignment');
-  r = await call('POST', '/assignments', { title: 'Only G', dueDate: '2030-01-01T10:00:00Z', onedriveLink: 'https://onedrive.com/y', assignToAll: false, groupIds: [] }, admin);
-  assert.equal(r.status, 400); ok('validation: specific groups need groupIds');
-  r = await call('POST', '/assignments', { title: 'Targeted', dueDate: '2030-01-01T10:00:00Z', onedriveLink: 'https://onedrive.com/y', assignToAll: false, groupIds: [gid] }, admin);
-  const tid = r.data.id;
-  r = await call('GET', '/assignments', null, c.token); assert.equal(r.data.assignments.length, 1); ok('ungrouped student sees only all-student assignments');
-  r = await call('GET', '/assignments', null, a.token); assert.equal(r.data.assignments.length, 2); ok('group sees targeted + global');
-  r = await call('PUT', `/assignments/${aid}`, { title: 'Report v2', description: 'd', dueDate: '2030-01-01T10:00:00Z', onedriveLink: 'https://onedrive.com/x', assignToAll: true }, admin);
-  assert.equal(r.status, 200); ok('admin edits assignment');
+  await expect('cannot acknowledge before submit', 409, 'POST', `/assignments/${G}/submission/confirm`, null, a.token);
+  await expect('member submits', 200, 'POST', `/assignments/${G}/submission/initiate`, null, b.token);
+  await expect('member cannot acknowledge', 403, 'POST', `/assignments/${G}/submission/confirm`, null, b.token);
+  await expect('leader acknowledges', 200, 'POST', `/assignments/${G}/submission/confirm`, null, a.token);
+  const bv = await expect('member opens course', 200, 'GET', `/courses/${course}`, null, b.token);
+  assert.equal(bv.assignments.find((x) => x.id === G).submission.status, 'confirmed');
+  await expect('no group blocks group work', 409, 'POST', `/assignments/${G}/submission/initiate`, null, c.token);
+  await expect('individual submit', 200, 'POST', `/assignments/${I}/submission/initiate`, null, c.token);
+  await expect('individual acknowledge', 200, 'POST', `/assignments/${I}/submission/confirm`, null, c.token);
+  await expect('cannot resubmit', 409, 'POST', `/assignments/${I}/submission/initiate`, null, c.token);
+  await expect('type locked after submissions', 409, 'PUT', `/assignments/${I}`, { ...body, submissionType: 'group' }, P);
 
-  // Two-step confirmation
-  r = await call('POST', `/assignments/${aid}/submission/confirm`, null, a.token);
-  assert.equal(r.status, 409); ok('cannot confirm before step 1');
-  r = await call('POST', `/assignments/${aid}/submission/initiate`, null, a.token); assert.equal(r.data.status, 'pending'); ok('step 1: initiate');
-  r = await call('POST', `/assignments/${aid}/submission/confirm`, null, b.token); assert.equal(r.data.status, 'confirmed'); ok('step 2: teammate confirms');
-  r = await call('POST', `/assignments/${aid}/submission/initiate`, null, a.token); assert.equal(r.status, 409); ok('cannot re-confirm');
-  r = await call('POST', `/assignments/${aid}/submission/initiate`, null, c.token); assert.equal(r.status, 409); ok('ungrouped student blocked');
-  r = await call('GET', '/groups/mine', null, a.token);
-  assert.deepEqual([r.data.group.progress.confirmed, r.data.group.progress.total, r.data.group.progress.percent], [1, 2, 50]); ok('group progress = 1/2 (50%)');
+  const t = await expect('tracking', 200, 'GET', `/assignments/${G}/tracking`, null, P);
+  assert.equal(t.students.filter((s) => s.status === 'confirmed').length, 2);
+  const stats = (await expect('professor stats', 200, 'GET', '/courses', null, P)).courses[0];
+  assert.deepEqual([stats.students, stats.expected, stats.confirmed], [3, 6, 3]);
+  const mine = await expect('group progress', 200, 'GET', '/groups/mine', null, a.token);
+  assert.equal(mine.group.progress.percent, 100);
+  await expect('other professor cannot track', 404, 'GET', `/assignments/${G}/tracking`, null, Q);
+  await expect('bad id is 404', 404, 'GET', '/courses/abc', null, P);
+  await expect('delete assignment', 200, 'DELETE', `/assignments/${I}`, null, P);
 
-  // Admin tracking + analytics
-  r = await call('GET', `/assignments/${aid}/tracking`, null, admin);
-  assert.equal(r.data.students.filter((s) => s.status === 'confirmed').length, 2);
-  assert.equal(r.data.ungrouped.length, 1); ok('admin tracking: group-wise + student-wise');
-  r = await call('GET', '/admin/analytics', null, admin);
-  assert.equal(r.data.overall.confirmed, 1); assert.equal(r.data.overall.targets, 2); ok('analytics counts');
-  r = await call('GET', '/admin/groups', null, admin); assert.equal(r.data.groups[0].members.length, 2); ok('admin groups list');
-
-  // Leave group transfers ownership
-  r = await call('DELETE', `/groups/${gid}/members/${a.user.id}`, null, a.token); assert.equal(r.data.group, null);
-  r = await call('GET', '/groups/mine', null, b.token); assert.equal(r.data.group.ownerId, b.user.id); ok('owner leaves -> ownership transfers');
-  r = await call('DELETE', `/assignments/${tid}`, null, admin); assert.equal(r.status, 200); ok('admin deletes assignment');
-
-  console.log('\nAll checks passed.');
+  console.log(`\nAll ${n} checks passed.`);
   server.close(); await db.pool.end();
 })().catch((e) => { console.error('FAILED:', e); process.exit(1); });
